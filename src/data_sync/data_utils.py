@@ -4,17 +4,6 @@ from pymysql.cursors import DictCursor
 
 from configuration import config
 
-
-# class Sql_Reader:
-#     def __init__(self):
-#         self.conn=pymysql.connect(**config.SQL_CONFIG)
-#         self.cursor=self.conn.cursor(DictCursor)
-#
-#     def read(self,sql):
-#         self.cursor.execute(sql)
-#         res=self.cursor.fetchall()
-#         return res
-
 class Neo4jWriter:
     def __init__(self):
         self.driver=GraphDatabase.driver(**config.NEO4j_CONFIG)
@@ -23,19 +12,29 @@ class Neo4jWriter:
         return self.driver.execute_query(cypher)
 
     def writeBatchCustomNodes(self,cypher,batch):
-        self.driver.execute_query(cypher, batch=batch)
+        return self.driver.execute_query(cypher, batch=batch)
 
     def writeNodes(self,label,res,property="name"):
         cypher=f"""
         UNWIND $batch as item
-        MERGE (:{label}{{id:item.id,{property}:item.{property},disease_id:item.disease_id}})
+        MERGE (:{label}{{id:item.id,{property}:item.{property}}})
         """
-        self.driver.execute_query(cypher,batch=res)
 
-    def writeRelations(self,start_label,end_label,type,cypher,is_food_type=False,can_eat=True):
+        self.driver.execute_query(cypher,batch=self.unique_res(res))
+
+    def unqiue_res(self,res):
+        seen_ids = set()
+        unique_res = []
+        for res_list in res:
+            if res_list["id"] not in seen_ids:
+                seen_ids.add(res_list["id"])
+                unique_res.append(res_list)
+        return unique_res
+
+    def writeRelations(self,start_label,end_label,type,cypher,batch,is_food_type=False):
         ans = []
-        res = self.readQueryInfo(cypher).records
-        print(len(res))
+        res = self.writeBatchCustomNodes(cypher,batch=batch).records
+        print("res",len(res))
         for record in res:
             ans.append(
                 {
@@ -43,7 +42,7 @@ class Neo4jWriter:
                     "end_id": record["end_id"]
                 }
             )
-        print(ans)
+        print(len(ans))
         if is_food_type:
             cypher = f"""
                         UNWIND $batch as item
@@ -56,7 +55,7 @@ class Neo4jWriter:
                         MATCH (start:{start_label}{{id:item.start_id}}),(end:{end_label}{{id:item.end_id}})
                         MERGE (start)-[:{type}]->(end)
                         """
-        self.driver.execute_query(cypher,batch=ans)
+        # self.driver.execute_query(cypher,batch=ans)
 
 
 

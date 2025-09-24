@@ -31,11 +31,11 @@ class Processor:
                 for property in property_data:
                     if property not in all_properties_list:
                         all_properties_list.append(property)
-                        ans.append({
-                            "id":all_properties_list.index(property),
-                            "disease_id":index,
-                            property_name:property
-                        })
+                    ans.append({
+                        "id":all_properties_list.index(property),
+                        "disease_id":index,
+                        property_name:property
+                    })
             else:
                 if property_data not in all_properties_list:
                     all_properties_list.append(property_data)

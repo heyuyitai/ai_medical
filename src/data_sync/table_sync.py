@@ -11,7 +11,6 @@ class Table_sync:
         self.neo4j_writer=Neo4jWriter()
 
     def sync_disease(self):
-        # print(self.labels.DISEASE)
         cypher = f"""
                 UNWIND $batch as item
                 MERGE (:{self.labels.DISEASE}{{id:item.id,name:item.name,desc:item.desc}})
@@ -45,7 +44,7 @@ class Table_sync:
              MERGE (:{self.labels.FOOD}{{id:item.id,name:item.name,disease_id:item.disease_id,can_eat:item.can_eat}})
              """
         res=self.processor.get_eat()
-        self.neo4j_writer.writeBatchCustomNodes(cypher=cypher,batch=res)
+        self.neo4j_writer.writeBatchCustomNodes(cypher=cypher,batch=self.neo4j_writer.unqiue_res(res))
 
     def sync_way(self):
         res=self.processor.get_way()
@@ -71,22 +70,40 @@ class Table_sync:
         res=self.processor.get_duration()
         self.neo4j_writer.writeNodes(self.labels.DURATION,res)
 
+    def get_disease_id(self):
+        cypher_disease = f"""
+                MATCH (d:{self.labels.DISEASE})
+                RETURN d.id as id
+                """
+        disease_query = self.neo4j_writer.readQueryInfo(cypher_disease)
+        batch = []
+        for disease_record in disease_query.records:
+            batch.append({
+                "id": disease_record["id"]
+            })
+        return batch
+
     def _sync_disease_to_base(self,end_label,type):
         start_label=self.labels.DISEASE
+        batch=self.get_disease_id()
+        print("batch",len(batch))
         cypher = f"""
-        MATCH (n:{end_label})
+        UNWIND $batch as item
+        MATCH (n:{end_label}{{disease_id:item.id}})
         RETURN n.disease_id as start_id, n.id as end_id
         """
-        self.neo4j_writer.writeRelations(start_label,end_label,type,cypher)
+        self.neo4j_writer.writeRelations(start_label,end_label,type,cypher,batch)
 
 
     def _sync_base_to_disease(self,start_label,type):
         end_label=self.labels.DISEASE
+        batch=self.get_disease_id()
         cypher = f"""
-        MATCH (n:{start_label})
+        UNWIND $batch as item
+        MATCH (n:{start_label}{{disease_id:item.id}})
         RETURN n.disease_id as end_id, n.id as start_id
         """
-        self.neo4j_writer.writeRelations(start_label,end_label,type,cypher)
+        self.neo4j_writer.writeRelations(start_label,end_label,type,cypher,batch)
 
     def sync_disease_to_acompany(self):
         self._sync_disease_to_base(end_label=self.labels.ACOMPANY,type=self.relations.ACOMPANY)
@@ -109,12 +126,14 @@ class Table_sync:
         start_label = self.labels.DISEASE
         end_label = self.labels.FOOD
         type=self.relations.EAT if can_eat else self.relations.NOT_EAT
+        batch=self.get_disease_id()
         cypher = f"""
-               MATCH (n:{end_label})
-               WHERE n.can_eat={can_eat}
-               RETURN n.disease_id as start_id, n.id as end_id,n.can_eat as can_eat,n.name as name
-               """
-        self.neo4j_writer.writeRelations(start_label, end_label, type, cypher,is_food_type=True,can_eat=can_eat)
+            UNWIND $batch as item
+            MATCH (n:{end_label}{{disease_id:item.id}})
+            WHERE n.can_eat={can_eat}
+            RETURN n.disease_id as start_id, n.id as end_id,n.can_eat as can_eat,n.name as name
+           """
+        self.neo4j_writer.writeRelations(start_label, end_label, type, cypher,batch,is_food_type=True)
 
     def sync_disease_to_eat(self):
         self._sync_disease_base_eat(can_eat=True)
@@ -149,7 +168,7 @@ if __name__=="__main__":
     # table_sync.sync_symptom()
     # table_sync.sync_cause()
     # table_sync.sync_drug()
-    # table_sync.sync_food()
+    table_sync.sync_food()
     # table_sync.sync_way()
     # table_sync.sync_prevent()
     # table_sync.sync_check()
