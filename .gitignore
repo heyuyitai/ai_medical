@@ -1,2 +1,7 @@
 /.venv
 /.idea
+/checkpoint
+/.env
+/data
+/templates
+/src/configuration/config.py
